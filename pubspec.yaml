@@ -9,6 +9,12 @@ topics:
   - semantics
   - flutter-devtools
 
+screenshots:
+  - description: 'Live highlight overlay, accessibility audit, and quick-fix snippet in DevTools'
+    path: doc/screenshots/audit_quick_fix.jpg
+  - description: 'Real-time SemanticsTree inspector with widget source location and geometry'
+    path: doc/screenshots/tree_inspector.jpg
+
 environment:
   sdk: ^3.12.2
   flutter: ">=3.24.0"
