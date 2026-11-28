@@ -11,9 +11,9 @@ topics:
 
 screenshots:
   - description: 'Live highlight overlay, accessibility audit, and quick-fix snippet in DevTools'
-    path: doc/screenshots/audit_quick_fix.jpg
+    path: doc/screenshots/audit_quick_fix.png
   - description: 'Real-time SemanticsTree inspector with widget source location and geometry'
-    path: doc/screenshots/tree_inspector.jpg
+    path: doc/screenshots/tree_inspector.png
 
 environment:
   sdk: ^3.12.2
