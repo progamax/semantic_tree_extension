@@ -127,6 +127,7 @@ void main() {
           SemanticNodeModel(
             id: 14,
             indexInParent: 3,
+            tags: ['RenderViewport.twoPane'],
             children: [
               SemanticNodeModel(
                 id: 15,

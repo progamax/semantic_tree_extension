@@ -166,5 +166,41 @@ void main() {
         expect(issues, isEmpty);
       },
     );
+
+    test(
+      'audits off-screen scrollable items marked isHidden (ListView cacheExtent)',
+      () {
+        const SemanticNodeModel root = SemanticNodeModel(
+          id: 0,
+          children: [
+            SemanticNodeModel(
+              id: 35,
+              flags: ['isButton', 'isHidden'],
+              actions: ['tap'],
+              globalRect:
+                  SemanticRect(left: 16, top: 900, right: 64, bottom: 948),
+            ),
+            SemanticNodeModel(
+              id: 34,
+              label: 'Tiny action',
+              flags: ['isButton', 'isHidden'],
+              actions: ['tap'],
+              globalRect:
+                  SemanticRect(left: 72, top: 900, right: 100, bottom: 928),
+            ),
+          ],
+        );
+
+        final issues = SemanticAuditEngine.audit(root);
+        expect(
+          issues[35]!.any((i) => i.ruleId == 'missing_label_interactive'),
+          isTrue,
+        );
+        expect(
+          issues[34]!.any((i) => i.ruleId == 'small_touch_target'),
+          isTrue,
+        );
+      },
+    );
   });
 }

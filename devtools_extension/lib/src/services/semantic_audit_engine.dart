@@ -65,7 +65,10 @@ abstract final class SemanticAuditEngine {
         return;
       }
 
-      if (!node.isInvisible && !node.flags.contains('isHidden')) {
+      // Audit all reachable nodes, including `isHidden` nodes (which Flutter
+      // uses for off-screen items inside a scrollable's cacheExtent that
+      // screen readers can still scroll to and focus).
+      if (!node.isInvisible) {
         _checkMissingInteractiveLabel(node, addIssue);
         _checkSmallTouchTarget(node, addIssue);
         _checkMissingImageLabel(node, addIssue);

@@ -164,7 +164,6 @@ class SemanticNodeModel {
     'namesRoute',
     'hasImplicitScrolling',
     'isLiveRegion',
-    'isHidden',
   };
 
   bool get hasChildren => children.isNotEmpty;
@@ -203,8 +202,12 @@ class SemanticNodeModel {
   }
 
   /// Whether a screen reader would stop on this node during traversal.
+  ///
+  /// Note: `isHidden` is intentionally NOT excluded here because Flutter marks
+  /// off-screen items in a scrollable's `cacheExtent` as `isHidden` even though
+  /// assistive technologies can scroll to and focus them.
   bool get isSpokenOrFocusable {
-    if (isMergedIntoParent || isInvisible || flags.contains('isHidden')) {
+    if (isMergedIntoParent || isInvisible) {
       return false;
     }
     return hasSpokenText ||
@@ -214,12 +217,13 @@ class SemanticNodeModel {
   }
 
   /// Whether this node is a pure pass-through structural wrapper (such as
-  /// `ListView`'s `IndexedSemantics`) carrying no spoken content, interactive
-  /// controls, actions, tags, or meaningful container semantics.
+  /// `ListView`'s `IndexedSemantics`, which carries internal tags like
+  /// `RenderViewport.twoPane`) with no spoken content, interactive controls,
+  /// actions, or meaningful container semantics.
   bool get isStructuralWrapper {
     if (isMergedIntoParent || isInvisible) return false;
     if (isSpokenOrFocusable) return false;
-    if (actions.isNotEmpty || tags.isNotEmpty) return false;
+    if (actions.isNotEmpty) return false;
     if (flags.any(_meaningfulContainerFlags.contains)) return false;
     return true;
   }
