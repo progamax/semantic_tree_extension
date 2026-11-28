@@ -4,9 +4,9 @@ A Flutter DevTools extension to inspect, audit, and visualize the **SemanticsTre
 
 ## Screenshots
 
-|                                                                  Accessibility Audit, Quick Fixes & Live Highlight                                                                   |                                                                      SemanticsTree Inspector & Widget Source                                                                      |
-|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|
-| ![Accessibility audit, quick fix snippet, and live highlight overlay](https://raw.githubusercontent.com/progamax/semantic_tree_extension/master/doc/screenshots/audit_quick_fix.png) | ![SemanticsTree inspector with widget source location and geometry](https://raw.githubusercontent.com/progamax/semantic_tree_extension/master/doc/screenshots/tree_inspector.png) |
+|                                                                      SemanticsTree Inspector & Widget Source                                                                      |                                                                  Accessibility Audit, Quick Fixes & Live Highlight                                                                   |
+|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|:------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------:|
+| ![SemanticsTree inspector with widget source location and geometry](https://raw.githubusercontent.com/progamax/semantic_tree_extension/master/doc/screenshots/tree_inspector.png) | ![Accessibility audit, quick fix snippet, and live highlight overlay](https://raw.githubusercontent.com/progamax/semantic_tree_extension/master/doc/screenshots/audit_quick_fix.png) |
 
 ## Features
 
