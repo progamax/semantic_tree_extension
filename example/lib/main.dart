@@ -173,6 +173,59 @@ class _DemoHomePageState extends State<DemoHomePage> {
               ),
             ),
           ),
+          const SizedBox(height: 20),
+          Semantics(
+            header: true,
+            child: Text(
+              'Intentional Accessibility Issues (Audit Demo)',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  // Missing accessible label (no tooltip)
+                  IconButton(
+                    icon: const Icon(Icons.favorite_border),
+                    onPressed: () {},
+                  ),
+                  // Small touch target (< 48x48 dp)
+                  Semantics(
+                    label: 'Tiny action',
+                    button: true,
+                    child: GestureDetector(
+                      onTap: () {},
+                      child: const SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: Icon(Icons.close, size: 18),
+                      ),
+                    ),
+                  ),
+                  // Redundant role word in label ("Save button" + isButton)
+                  ElevatedButton(
+                    onPressed: () {},
+                    child: const Text('Save button'),
+                  ),
+                  // Duplicate interactive labels ("Details" twice)
+                  OutlinedButton(
+                    onPressed: () {},
+                    child: const Text('Details'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () {},
+                    child: const Text('Details'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

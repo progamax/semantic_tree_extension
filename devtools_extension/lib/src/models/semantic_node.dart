@@ -1,4 +1,4 @@
-/// Bounding rectangle of a [SemanticNodeModel] in local/global coordinates.
+/// Bounding rectangle of a [SemanticNodeModel] in local or global coordinates.
 class SemanticRect {
   const SemanticRect({
     required this.left,
@@ -42,6 +42,7 @@ class SemanticNodeModel {
     this.hint = '',
     this.tooltip = '',
     this.rect,
+    this.globalRect,
     this.flags = const <String>[],
     this.actions = const <String>[],
     this.tags = const <String>[],
@@ -52,7 +53,6 @@ class SemanticNodeModel {
   });
 
   factory SemanticNodeModel.fromJson(Map<String, Object?> json) {
-    final Object? rectRaw = json['rect'];
     final List<Object?> childrenRaw =
         (json['children'] as List<Object?>?) ?? const <Object?>[];
 
@@ -64,11 +64,8 @@ class SemanticNodeModel {
       decreasedValue: (json['decreasedValue'] as String?) ?? '',
       hint: (json['hint'] as String?) ?? '',
       tooltip: (json['tooltip'] as String?) ?? '',
-      rect: rectRaw is Map<String, Object?>
-          ? SemanticRect.fromJson(rectRaw)
-          : rectRaw is Map
-              ? SemanticRect.fromJson(Map<String, Object?>.from(rectRaw))
-              : null,
+      rect: _parseRect(json['rect']),
+      globalRect: _parseRect(json['globalRect']),
       flags: _stringList(json['flags']),
       actions: _stringList(json['actions']),
       tags: _stringList(json['tags']),
@@ -94,6 +91,7 @@ class SemanticNodeModel {
   final String hint;
   final String tooltip;
   final SemanticRect? rect;
+  final SemanticRect? globalRect;
   final List<String> flags;
   final List<String> actions;
   final List<String> tags;
@@ -103,6 +101,43 @@ class SemanticNodeModel {
   final List<SemanticNodeModel> children;
 
   bool get hasChildren => children.isNotEmpty;
+
+  /// Prefers logical [globalRect] when available, falling back to local [rect].
+  SemanticRect? get effectiveRect => globalRect ?? rect;
+
+  bool get hasSpokenText =>
+      label.trim().isNotEmpty ||
+      value.trim().isNotEmpty ||
+      hint.trim().isNotEmpty ||
+      tooltip.trim().isNotEmpty;
+
+  /// Whether this node exposes an interactive role or user action.
+  bool get isInteractive {
+    const Set<String> interactiveFlags = <String>{
+      'isButton',
+      'isLink',
+      'isTextField',
+      'isSlider',
+    };
+    const Set<String> interactiveActions = <String>{
+      'tap',
+      'longPress',
+      'increase',
+      'decrease',
+      'setText',
+    };
+    return flags.any(interactiveFlags.contains) ||
+        actions.any(interactiveActions.contains);
+  }
+
+  /// Whether a screen reader would stop on this node during traversal.
+  bool get isSpokenOrFocusable {
+    if (isInvisible || flags.contains('isHidden')) return false;
+    return hasSpokenText ||
+        isInteractive ||
+        flags.contains('isImage') ||
+        flags.contains('isHeader');
+  }
 
   /// Human-friendly title shown in the tree row.
   String get displayTitle {
@@ -138,6 +173,16 @@ class SemanticNodeModel {
     for (final SemanticNodeModel child in children) {
       child.collectAllIds(target);
     }
+  }
+
+  static SemanticRect? _parseRect(Object? raw) {
+    if (raw is Map<String, Object?>) {
+      return SemanticRect.fromJson(raw);
+    }
+    if (raw is Map) {
+      return SemanticRect.fromJson(Map<String, Object?>.from(raw));
+    }
+    return null;
   }
 
   static List<String> _stringList(Object? raw) {

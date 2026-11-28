@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/semantic_node.dart';
+import '../services/semantic_audit_engine.dart';
 
 /// A flattened row representing a visible node in the interactive tree.
 class _TreeRow {
@@ -14,13 +15,16 @@ class _TreeRow {
 }
 
 /// Interactive SemanticsTree list view with indentation, expand/collapse
-/// toggles, node IDs, labels, and compact flag/action badges.
+/// toggles, traversal order pills, audit severity icons, and flag/action badges.
 class SemanticTreeView extends StatelessWidget {
   const SemanticTreeView({
     super.key,
     required this.rootNode,
     required this.selectedNodeId,
     required this.expandedIds,
+    required this.issuesByNodeId,
+    required this.traversalIndices,
+    required this.showIssuesOnly,
     required this.onSelectNode,
     required this.onToggleExpanded,
   });
@@ -28,12 +32,24 @@ class SemanticTreeView extends StatelessWidget {
   final SemanticNodeModel rootNode;
   final int? selectedNodeId;
   final Set<int> expandedIds;
+  final Map<int, List<SemanticAuditIssue>> issuesByNodeId;
+  final Map<int, int> traversalIndices;
+  final bool showIssuesOnly;
   final ValueChanged<SemanticNodeModel> onSelectNode;
   final ValueChanged<int> onToggleExpanded;
+
+  bool _subtreeHasIssue(SemanticNodeModel node) {
+    if ((issuesByNodeId[node.id]?.isNotEmpty) ?? false) return true;
+    for (final SemanticNodeModel child in node.children) {
+      if (_subtreeHasIssue(child)) return true;
+    }
+    return false;
+  }
 
   List<_TreeRow> _buildVisibleRows() {
     final List<_TreeRow> rows = <_TreeRow>[];
     void visit(SemanticNodeModel node, int depth) {
+      if (showIssuesOnly && !_subtreeHasIssue(node)) return;
       rows.add(_TreeRow(node: node, depth: depth));
       if (node.hasChildren && expandedIds.contains(node.id)) {
         for (final SemanticNodeModel child in node.children) {
@@ -52,6 +68,29 @@ class SemanticTreeView extends StatelessWidget {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
 
+    if (rows.isEmpty && showIssuesOnly) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.check_circle_outline,
+                size: 36,
+                color: colorScheme.primary,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'No accessibility issues detected!',
+                style: textTheme.titleSmall,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: rows.length,
@@ -60,6 +99,9 @@ class SemanticTreeView extends StatelessWidget {
         final SemanticNodeModel node = row.node;
         final bool isSelected = node.id == selectedNodeId;
         final bool isExpanded = expandedIds.contains(node.id);
+        final int? traversalIndex = traversalIndices[node.id];
+        final List<SemanticAuditIssue> nodeIssues =
+            issuesByNodeId[node.id] ?? const <SemanticAuditIssue>[];
 
         return InkWell(
           onTap: () => onSelectNode(node),
@@ -92,7 +134,36 @@ class SemanticTreeView extends StatelessWidget {
                   )
                 else
                   const SizedBox(width: 20),
-                const SizedBox(width: 4),
+                if (traversalIndex != null) ...[
+                  const SizedBox(width: 2),
+                  Tooltip(
+                    message: 'Screen reader traversal order #$traversalIndex',
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Text(
+                        '$traversalIndex',
+                        textAlign: TextAlign.center,
+                        style: textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
                 Text(
                   '#${node.id}',
                   style: textTheme.bodySmall?.copyWith(
@@ -120,7 +191,11 @@ class SemanticTreeView extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                if (nodeIssues.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  _AuditIndicator(issues: nodeIssues),
+                ],
+                const SizedBox(width: 6),
                 ..._buildKeyBadges(context, node),
               ],
             ),
@@ -151,10 +226,9 @@ class SemanticTreeView extends StatelessWidget {
     for (final String flag in node.flags) {
       if (badges.length >= 3) break;
       if (highlightedFlags.contains(flag)) {
-        final String shortName =
-            flag.startsWith('is') && flag.length > 2
-                ? flag[2].toLowerCase() + flag.substring(3)
-                : flag;
+        final String shortName = flag.startsWith('is') && flag.length > 2
+            ? flag[2].toLowerCase() + flag.substring(3)
+            : flag;
         badges.add(
           _InlineBadge(
             label: shortName,
@@ -178,6 +252,40 @@ class SemanticTreeView extends StatelessWidget {
     }
 
     return badges;
+  }
+}
+
+class _AuditIndicator extends StatelessWidget {
+  const _AuditIndicator({required this.issues});
+
+  final List<SemanticAuditIssue> issues;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasError =
+        issues.any((issue) => issue.severity == AuditSeverity.error);
+    final bool hasWarning =
+        issues.any((issue) => issue.severity == AuditSeverity.warning);
+
+    final IconData icon;
+    final Color color;
+    if (hasError) {
+      icon = Icons.error;
+      color = Theme.of(context).colorScheme.error;
+    } else if (hasWarning) {
+      icon = Icons.warning_amber_rounded;
+      color = Colors.amber.shade700;
+    } else {
+      icon = Icons.info_outline;
+      color = Theme.of(context).colorScheme.primary;
+    }
+
+    final String tooltip = issues.map((e) => '• ${e.title}').join('\n');
+
+    return Tooltip(
+      message: tooltip,
+      child: Icon(icon, size: 15, color: color),
+    );
   }
 }
 

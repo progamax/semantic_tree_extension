@@ -9,62 +9,110 @@ class _FakeSemanticsTreeService implements SemanticsTreeService {
   _FakeSemanticsTreeService(this.result);
 
   final SemanticsFetchResult result;
+  SemanticsTraversalOrder? lastOrder;
+  int? lastHighlightedNodeId;
+  int? lastHighlightedTraversalIndex;
 
   @override
-  Future<SemanticsFetchResult> fetchSemanticsTree() async => result;
+  Future<SemanticsFetchResult> fetchSemanticsTree({
+    SemanticsTraversalOrder order = SemanticsTraversalOrder.traversal,
+  }) async {
+    lastOrder = order;
+    return result;
+  }
+
+  @override
+  Future<void> highlightNode({int? nodeId, int? traversalIndex}) async {
+    lastHighlightedNodeId = nodeId;
+    lastHighlightedTraversalIndex = traversalIndex;
+  }
 }
 
 void main() {
-  testWidgets('renders SemanticsTree and updates details pane on selection', (
-    WidgetTester tester,
-  ) async {
-    const SemanticNodeModel mockTree = SemanticNodeModel(
-      id: 0,
-      label: 'Root App',
-      rect: SemanticRect(left: 0, top: 0, right: 400, bottom: 800),
-      children: [
-        SemanticNodeModel(
-          id: 4,
-          label: 'Increment',
-          hint: 'Adds 1 to counter',
-          flags: ['isButton', 'isFocusable'],
-          actions: ['tap'],
-          rect: SemanticRect(left: 20, top: 100, right: 160, bottom: 148),
-        ),
-      ],
-    );
+  testWidgets(
+    'renders tree, audit quick fixes, screen reader preview, order toggle, and live highlight',
+    (WidgetTester tester) async {
+      const SemanticNodeModel mockTree = SemanticNodeModel(
+        id: 0,
+        label: 'Root App',
+        globalRect: SemanticRect(left: 0, top: 0, right: 400, bottom: 800),
+        children: [
+          SemanticNodeModel(
+            id: 4,
+            label: 'Increment',
+            hint: 'Adds 1 to counter',
+            flags: ['isButton', 'isFocusable'],
+            actions: ['tap'],
+            globalRect: SemanticRect(left: 20, top: 100, right: 160, bottom: 148),
+          ),
+          SemanticNodeModel(
+            id: 5,
+            flags: ['isButton'],
+            actions: ['tap'],
+            globalRect: SemanticRect(left: 20, top: 180, right: 44, bottom: 204),
+          ),
+        ],
+      );
 
-    final controller = SemanticTreeController(
-      service: _FakeSemanticsTreeService(
+      final fakeService = _FakeSemanticsTreeService(
         const SemanticsFetchResult(
           root: mockTree,
           source: SemanticsDataSource.extensionJson,
         ),
-      ),
-    );
-    addTearDown(controller.dispose);
+      );
+      final controller = SemanticTreeController(service: fakeService);
+      addTearDown(controller.dispose);
 
-    await tester.binding.setSurfaceSize(const Size(1200, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SemanticTreeScreen(controller: controller),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SemanticTreeScreen(controller: controller),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Semantics Tree (2 nodes)'), findsOneWidget);
-    expect(find.text('JSON Extension'), findsOneWidget);
-    expect(find.text('#4'), findsOneWidget);
+      expect(find.text('Semantics Tree (3 nodes)'), findsOneWidget);
+      expect(find.text('JSON Extension'), findsOneWidget);
+      // Audit summary button should detect 1 error + 1 warning on node #5
+      expect(find.text('1 err · 1 warn'), findsOneWidget);
 
-    await tester.tap(find.text('#4'));
-    await tester.pump();
+      // Select node #4 -> verifies Screen Reader preview & live highlight RPC
+      await tester.tap(find.text('#4'));
+      await tester.pump();
 
-    expect(find.text('Node Details (#4)'), findsOneWidget);
-    expect(find.text('Adds 1 to counter'), findsOneWidget);
-    expect(find.text('isButton'), findsOneWidget);
-  });
+      expect(find.text('Node Details (#4)'), findsOneWidget);
+      expect(
+        find.text('« Increment, button — Adds 1 to counter »'),
+        findsOneWidget,
+      );
+      expect(fakeService.lastHighlightedNodeId, 4);
+      expect(fakeService.lastHighlightedTraversalIndex, 2);
+
+      // Switch Screen Reader Preview to TalkBack
+      await tester.tap(find.text('TalkBack'));
+      await tester.pump();
+      expect(
+        find.text('« Increment, button. Adds 1 to counter »'),
+        findsOneWidget,
+      );
+
+      // Select node #5 -> verifies Audit Quick Fix cards
+      await tester.tap(find.text('#5'));
+      await tester.pump();
+      expect(find.text('Accessibility Audit (2)'), findsOneWidget);
+      expect(
+        find.text('Interactive element has no accessible label'),
+        findsOneWidget,
+      );
+
+      // Switch Traversal Order to Hit Test
+      await tester.tap(find.text('Hit Test'));
+      await tester.pumpAndSettle();
+      expect(fakeService.lastOrder, SemanticsTraversalOrder.inverseHitTest);
+    },
+  );
 }

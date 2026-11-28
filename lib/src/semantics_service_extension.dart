@@ -5,8 +5,11 @@ import 'dart:ui' show CheckedState, SemanticsFlags, Tristate;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 
-/// Entry point to enable the structured JSON VM Service Extension for
+import 'semantics_highlight_overlay.dart';
+
+/// Entry point to enable the structured JSON VM Service Extensions for
 /// the `semantic_tree_extension` Flutter DevTools Extension.
 ///
 /// Calling [ensureInitialized] in `main()` is optional: if omitted, the
@@ -15,16 +18,23 @@ import 'package:flutter/scheduler.dart';
 ///
 /// Calling [ensureInitialized] enables:
 /// - Automatic on-demand semantics activation (`ensureSemantics()`)
-/// - Full structured JSON serialization of every [SemanticsNode]
+/// - Full structured JSON serialization of every [SemanticsNode] with logical
+///   `globalRect` coordinates
+/// - Live on-device node highlighting via `ext.semantic_tree_extension.highlightNode`
 abstract final class SemanticTreeExtension {
-  /// The VM Service Extension method name registered by this package.
+  /// The VM Service Extension method name for fetching the SemanticsTree.
   static const String serviceExtensionName =
       'ext.semantic_tree_extension.getSemanticsTree';
+
+  /// The VM Service Extension method name for highlighting a SemanticsNode
+  /// directly on the running application.
+  static const String highlightExtensionName =
+      'ext.semantic_tree_extension.highlightNode';
 
   static bool _isRegistered = false;
   static SemanticsHandle? _semanticsHandle;
 
-  /// Registers the VM Service Extension in debug and profile modes.
+  /// Registers the VM Service Extensions in debug and profile modes.
   ///
   /// Safe to call multiple times; subsequent calls are no-ops.
   /// In release mode (`kReleaseMode`), this method does nothing.
@@ -38,8 +48,8 @@ abstract final class SemanticTreeExtension {
       serviceExtensionName,
       (String method, Map<String, String> parameters) async {
         try {
-          final order = parameters['order'] ?? 'traversal';
-          final tree = await captureSemanticsTree(
+          final String order = parameters['order'] ?? 'traversal';
+          final Map<String, Object?>? tree = await captureSemanticsTree(
             sortOrder: order == 'inverseHitTest'
                 ? DebugSemanticsDumpOrder.inverseHitTest
                 : DebugSemanticsDumpOrder.traversalOrder,
@@ -59,6 +69,79 @@ abstract final class SemanticTreeExtension {
         }
       },
     );
+
+    developer.registerExtension(
+      highlightExtensionName,
+      (String method, Map<String, String> parameters) async {
+        try {
+          if (parameters['clear'] == 'true' || parameters['nodeId'] == null) {
+            SemanticsHighlightOverlay.clear();
+            return developer.ServiceExtensionResponse.result(
+              jsonEncode(<String, Object?>{'highlighted': false}),
+            );
+          }
+
+          final int? nodeId = int.tryParse(parameters['nodeId'] ?? '');
+          final int? traversalIndex =
+              int.tryParse(parameters['traversalIndex'] ?? '');
+          if (nodeId == null) {
+            SemanticsHighlightOverlay.clear();
+            return developer.ServiceExtensionResponse.result(
+              jsonEncode(<String, Object?>{'highlighted': false}),
+            );
+          }
+
+          final bool highlighted = highlightNodeById(
+            nodeId,
+            traversalIndex: traversalIndex,
+          );
+          return developer.ServiceExtensionResponse.result(
+            jsonEncode(<String, Object?>{
+              'highlighted': highlighted,
+              'nodeId': nodeId,
+            }),
+          );
+        } catch (error, stackTrace) {
+          return developer.ServiceExtensionResponse.error(
+            developer.ServiceExtensionResponse.extensionError,
+            'Failed to highlight semantics node: $error\n$stackTrace',
+          );
+        }
+      },
+    );
+  }
+
+  /// Highlights the [SemanticsNode] with [nodeId] on the running app overlay.
+  @visibleForTesting
+  static bool highlightNodeById(int nodeId, {int? traversalIndex}) {
+    final List<SemanticsNode> roots = _collectRootSemanticsNodes();
+    final double dpr = _currentDevicePixelRatio();
+
+    for (final SemanticsNode root in roots) {
+      final _LocatedNode? found = _locateNode(
+        root,
+        targetId: nodeId,
+        parentTransform: Matrix4.identity(),
+      );
+      if (found != null) {
+        final Rect logicalRect = _toLogicalRect(found.physicalRect, dpr);
+        return SemanticsHighlightOverlay.show(
+          globalRect: logicalRect,
+          nodeId: found.node.id,
+          label: found.node.getSemanticsData().label,
+          traversalIndex: traversalIndex,
+        );
+      }
+    }
+
+    SemanticsHighlightOverlay.clear();
+    return false;
+  }
+
+  /// Clears any active highlight overlay.
+  @visibleForTesting
+  static void clearHighlight() {
+    SemanticsHighlightOverlay.clear();
   }
 
   /// Ensures semantics are enabled and returns the serialized root
@@ -80,8 +163,14 @@ abstract final class SemanticTreeExtension {
       return null;
     }
 
+    final double dpr = _currentDevicePixelRatio();
+
     if (roots.length == 1) {
-      return serializeSemanticsNode(roots.first, sortOrder: sortOrder);
+      return serializeSemanticsNode(
+        roots.first,
+        sortOrder: sortOrder,
+        devicePixelRatio: dpr,
+      );
     }
 
     return <String, Object?>{
@@ -93,6 +182,7 @@ abstract final class SemanticTreeExtension {
       'hint': '',
       'tooltip': '',
       'rect': null,
+      'globalRect': null,
       'flags': const <String>[],
       'actions': const <String>[],
       'tags': const <String>[],
@@ -100,16 +190,74 @@ abstract final class SemanticTreeExtension {
       'mergeAllDescendantsIntoThisNode': false,
       'isInvisible': false,
       'children': roots
-          .map((node) => serializeSemanticsNode(node, sortOrder: sortOrder))
+          .map(
+            (node) => serializeSemanticsNode(
+              node,
+              sortOrder: sortOrder,
+              devicePixelRatio: dpr,
+            ),
+          )
           .toList(),
     };
   }
 
-  /// Releases the internal [SemanticsHandle], if any.
+  /// Releases the internal [SemanticsHandle] and clears any overlay.
   @visibleForTesting
   static void disposeHandle() {
+    SemanticsHighlightOverlay.clear();
     _semanticsHandle?.dispose();
     _semanticsHandle = null;
+  }
+
+  static double _currentDevicePixelRatio() {
+    final Iterable<dynamic> views =
+        WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return 1.0;
+    final double dpr =
+        WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
+    return dpr > 0 ? dpr : 1.0;
+  }
+
+  static Rect _toLogicalRect(Rect physicalRect, double dpr) {
+    if (dpr == 1.0) return physicalRect;
+    return Rect.fromLTRB(
+      physicalRect.left / dpr,
+      physicalRect.top / dpr,
+      physicalRect.right / dpr,
+      physicalRect.bottom / dpr,
+    );
+  }
+
+  static _LocatedNode? _locateNode(
+    SemanticsNode node, {
+    required int targetId,
+    required Matrix4 parentTransform,
+  }) {
+    final Matrix4 effectiveTransform = parentTransform.clone();
+    if (node.transform != null) {
+      effectiveTransform.multiply(node.transform!);
+    }
+
+    if (node.id == targetId) {
+      final Rect physicalRect = MatrixUtils.transformRect(
+        effectiveTransform,
+        node.rect,
+      );
+      return _LocatedNode(node: node, physicalRect: physicalRect);
+    }
+
+    final List<SemanticsNode> children = node.debugListChildrenInOrder(
+      DebugSemanticsDumpOrder.traversalOrder,
+    );
+    for (final SemanticsNode child in children) {
+      final _LocatedNode? match = _locateNode(
+        child,
+        targetId: targetId,
+        parentTransform: effectiveTransform,
+      );
+      if (match != null) return match;
+    }
+    return null;
   }
 
   static List<SemanticsNode> _collectRootSemanticsNodes() {
@@ -132,8 +280,24 @@ abstract final class SemanticTreeExtension {
   static Map<String, Object?> serializeSemanticsNode(
     SemanticsNode node, {
     DebugSemanticsDumpOrder sortOrder = DebugSemanticsDumpOrder.traversalOrder,
+    Matrix4? parentTransform,
+    double devicePixelRatio = 1.0,
   }) {
     final SemanticsData data = node.getSemanticsData();
+
+    final Matrix4 effectiveTransform =
+        (parentTransform ?? Matrix4.identity()).clone();
+    if (node.transform != null) {
+      effectiveTransform.multiply(node.transform!);
+    }
+    final Rect physicalGlobalRect = MatrixUtils.transformRect(
+      effectiveTransform,
+      data.rect,
+    );
+    final Rect logicalGlobalRect = _toLogicalRect(
+      physicalGlobalRect,
+      devicePixelRatio,
+    );
 
     final List<String> flags = _extractFlags(data);
     final List<String> actions = <String>[
@@ -157,14 +321,8 @@ abstract final class SemanticTreeExtension {
       'decreasedValue': data.decreasedValue,
       'hint': data.hint,
       'tooltip': data.tooltip,
-      'rect': <String, double>{
-        'left': data.rect.left,
-        'top': data.rect.top,
-        'right': data.rect.right,
-        'bottom': data.rect.bottom,
-        'width': data.rect.width,
-        'height': data.rect.height,
-      },
+      'rect': _rectToJson(data.rect),
+      'globalRect': _rectToJson(logicalGlobalRect),
       'flags': flags,
       'actions': actions,
       'tags': tags,
@@ -172,8 +330,26 @@ abstract final class SemanticTreeExtension {
       'mergeAllDescendantsIntoThisNode': node.mergeAllDescendantsIntoThisNode,
       'isInvisible': node.isInvisible,
       'children': sortedChildren
-          .map((child) => serializeSemanticsNode(child, sortOrder: sortOrder))
+          .map(
+            (child) => serializeSemanticsNode(
+              child,
+              sortOrder: sortOrder,
+              parentTransform: effectiveTransform,
+              devicePixelRatio: devicePixelRatio,
+            ),
+          )
           .toList(),
+    };
+  }
+
+  static Map<String, double> _rectToJson(Rect rect) {
+    return <String, double>{
+      'left': rect.left,
+      'top': rect.top,
+      'right': rect.right,
+      'bottom': rect.bottom,
+      'width': rect.width,
+      'height': rect.height,
     };
   }
 
@@ -210,4 +386,14 @@ abstract final class SemanticTreeExtension {
     if (collection.hasImplicitScrolling) flags.add('hasImplicitScrolling');
     return flags;
   }
+}
+
+class _LocatedNode {
+  const _LocatedNode({
+    required this.node,
+    required this.physicalRect,
+  });
+
+  final SemanticsNode node;
+  final Rect physicalRect;
 }
