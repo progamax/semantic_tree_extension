@@ -1,0 +1,12 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# Note: extension/devtools/build/ MUST be tracked for DevTools discovery.

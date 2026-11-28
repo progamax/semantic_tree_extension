@@ -1,0 +1,5 @@
+name: semantic_tree_extension
+issueTracker: https://github.com/example/semantic_tree_extension/issues
+version: 0.1.0
+materialIconCodePoint: '0xe032'
+requiresConnection: true

@@ -1,0 +1,21 @@
+name: semantic_tree_example
+description: Example Flutter app demonstrating semantic_tree_extension in DevTools.
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  semantic_tree_extension:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
