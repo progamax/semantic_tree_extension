@@ -1,7 +1,7 @@
 name: semantic_tree_devtools_extension
 description: Flutter DevTools extension UI for visualizing the SemanticsTree.
 publish_to: 'none'
-version: 0.1.0
+version: 1.0.0
 
 environment:
   sdk: ^3.12.2

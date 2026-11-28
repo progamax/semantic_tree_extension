@@ -8,8 +8,14 @@ A Flutter DevTools extension to inspect and visualize the **SemanticsTree** of a
   - **Structured JSON mode (recommended)**: Call `SemanticTreeExtension.ensureInitialized()` in `main()` to register `ext.semantic_tree_extension.getSemanticsTree`, automatically enable semantics on demand, and stream the full structured `SemanticsNode` tree.
   - **Zero-config fallback mode**: If `ensureInitialized()` is not called, the extension automatically falls back to Flutter's built-in `ext.flutter.debugDumpSemanticsTreeInTraversalOrder` service extension and parses the output.
 - **Interactive Split-View UI**:
-  - Left pane: collapsible SemanticsTree with node IDs, labels, and compact flag/action badges.
+  - Left pane: collapsible SemanticsTree with node IDs, widget names, labels, and compact flag/action badges.
   - Right pane: detailed property inspector (`label`, `value`, `hint`, `tooltip`, `rect`, `flags`, `actions`, `tags`, `textDirection`).
+- **Accessibility Audit & Quick Fixes**:
+  - Automatic detection of common accessibility issues with actionable Flutter quick-fix snippets.
+- **Screen Reader Simulator**:
+  - Live VoiceOver / TalkBack announcement preview for the selected semantic node.
+- **Live Highlight Overlay & Traversal Order**:
+  - Highlight semantic nodes directly on the running app and visualize traversal order.
 
 ## Usage
 
@@ -17,8 +23,7 @@ Add `semantic_tree_extension` to your app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  semantic_tree_extension:
-    path: ../semantic_tree_extension
+  semantic_tree_extension: ^1.0.0
 ```
 
 Optionally initialize the structured JSON service extension in `main()`:
