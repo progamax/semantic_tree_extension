@@ -4,6 +4,7 @@ import 'package:semantic_tree_devtools_extension/src/controllers/semantic_tree_c
 import 'package:semantic_tree_devtools_extension/src/models/semantic_node.dart';
 import 'package:semantic_tree_devtools_extension/src/services/semantics_tree_service.dart';
 import 'package:semantic_tree_devtools_extension/src/widgets/semantic_tree_screen.dart';
+import 'package:semantic_tree_devtools_extension/src/widgets/semantic_tree_view.dart';
 
 class _FakeSemanticsTreeService implements SemanticsTreeService {
   _FakeSemanticsTreeService(this.result);
@@ -124,6 +125,105 @@ void main() {
       await tester.tap(find.text('Hit Test'));
       await tester.pumpAndSettle();
       expect(fakeService.lastOrder, SemanticsTraversalOrder.inverseHitTest);
+    },
+  );
+
+  testWidgets(
+    'Effective mode hides merged children and structural wrappers while Raw mode reveals them without false positives',
+    (WidgetTester tester) async {
+      const SemanticNodeModel mockTree = SemanticNodeModel(
+        id: 0,
+        label: 'Root App',
+        globalRect: SemanticRect(left: 0, top: 0, right: 400, bottom: 800),
+        children: [
+          SemanticNodeModel(
+            id: 14,
+            indexInParent: 3,
+            children: [
+              SemanticNodeModel(
+                id: 15,
+                label: 'Accept terms & conditions',
+                flags: ['hasCheckedState', 'isEnabled'],
+                actions: ['tap'],
+                mergeAllDescendantsIntoThisNode: true,
+                globalRect:
+                    SemanticRect(left: 0, top: 100, right: 400, bottom: 156),
+                children: [
+                  SemanticNodeModel(
+                    id: 16,
+                    flags: ['hasCheckedState', 'isEnabled'],
+                    actions: ['tap'],
+                    isMergedIntoParent: true,
+                    globalRect:
+                        SemanticRect(left: 344, top: 108, right: 384, bottom: 148),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final fakeService = _FakeSemanticsTreeService(
+        const SemanticsFetchResult(
+          root: mockTree,
+          source: SemanticsDataSource.extensionJson,
+        ),
+      );
+      final controller = SemanticTreeController(service: fakeService);
+      addTearDown(controller.dispose);
+
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SemanticTreeScreen(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Effective mode is active by default: only #0 and #15 are shown, 0 issues
+      expect(find.text('Semantics Tree (2 nodes)'), findsOneWidget);
+      expect(find.text('No issues'), findsOneWidget);
+      expect(find.text('#15'), findsOneWidget);
+      expect(find.text('unchecked'), findsOneWidget);
+      expect(find.text('merged'), findsOneWidget);
+      expect(find.text('#14'), findsNothing);
+      expect(find.text('#16'), findsNothing);
+
+      // Switch to Raw mode: #14 and #16 become visible, still 0 audit issues
+      await tester.tap(find.text('Raw'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Semantics Tree (4 raw nodes)'), findsOneWidget);
+      expect(find.text('#14'), findsOneWidget);
+      expect(find.text('#16'), findsOneWidget);
+      expect(find.text('merged up'), findsOneWidget);
+      expect(find.text('No issues'), findsOneWidget);
+
+      // Select merged child #16 -> verify skipped preview & switch back to Effective re-selects #15
+      await tester.tap(find.text('#16'));
+      await tester.pump();
+      expect(find.text('Node Details (#16)'), findsOneWidget);
+      expect(
+        find.textContaining('Merged into an ancestor SemanticsNode'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Effective'));
+      await tester.pumpAndSettle();
+      expect(find.text('Node Details (#15)'), findsOneWidget);
+      expect(find.text('Merged descendants'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SemanticTreeView),
+          matching: find.text('#16'),
+        ),
+        findsNothing,
+      );
     },
   );
 }

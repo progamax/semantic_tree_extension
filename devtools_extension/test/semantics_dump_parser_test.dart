@@ -56,5 +56,43 @@ SemanticsNode#0(Rect.fromLTRB(0.0, 0.0, 800.0, 600.0))
       expect(button.actions, contains('tap'));
       expect(button.mergeAllDescendantsIntoThisNode, isTrue);
     });
+
+    test(
+      'parses merged up descendants and folds their semantics into the merge boundary',
+      () {
+        const String mergedDump = '''
+SemanticsNode#0(Rect.fromLTRB(0.0, 0.0, 400.0, 800.0))
+ └─SemanticsNode#14(Rect.fromLTRB(0.0, 100.0, 400.0, 156.0))
+   │ indexInParent: 3
+   │
+   └─SemanticsNode#15(merge boundary ⛔️, Rect.fromLTRB(0.0, 0.0, 400.0, 56.0))
+     │ actions: tap
+     │ label: "Accept terms & conditions"
+     │
+     └─SemanticsNode#16(merged up ⬆️, Rect.fromLTRB(344.0, 8.0, 384.0, 48.0))
+         flags: hasCheckedState, isEnabled
+         actions: tap
+''';
+
+        final result = SemanticsDumpParser.parse(mergedDump);
+        expect(result.root, isNotNull);
+
+        final wrapper = result.root!.children.single;
+        expect(wrapper.id, 14);
+        expect(wrapper.indexInParent, 3);
+        expect(wrapper.isStructuralWrapper, isTrue);
+
+        final mergedParent = wrapper.children.single;
+        expect(mergedParent.id, 15);
+        expect(mergedParent.mergeAllDescendantsIntoThisNode, isTrue);
+        expect(mergedParent.label, 'Accept terms & conditions');
+        expect(mergedParent.flags, contains('hasCheckedState'));
+        expect(mergedParent.actions, contains('tap'));
+
+        final mergedChild = mergedParent.children.single;
+        expect(mergedChild.id, 16);
+        expect(mergedChild.isMergedIntoParent, isTrue);
+      },
+    );
   });
 }

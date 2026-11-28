@@ -99,6 +99,8 @@ class SemanticNodeModel {
     this.tags = const <String>[],
     this.textDirection,
     this.mergeAllDescendantsIntoThisNode = false,
+    this.isMergedIntoParent = false,
+    this.indexInParent,
     this.isInvisible = false,
     this.children = const <SemanticNodeModel>[],
   });
@@ -124,6 +126,8 @@ class SemanticNodeModel {
       textDirection: json['textDirection'] as String?,
       mergeAllDescendantsIntoThisNode:
           (json['mergeAllDescendantsIntoThisNode'] as bool?) ?? false,
+      isMergedIntoParent: (json['isMergedIntoParent'] as bool?) ?? false,
+      indexInParent: (json['indexInParent'] as num?)?.toInt(),
       isInvisible: (json['isInvisible'] as bool?) ?? false,
       children: childrenRaw
           .whereType<Map>()
@@ -150,8 +154,18 @@ class SemanticNodeModel {
   final List<String> tags;
   final String? textDirection;
   final bool mergeAllDescendantsIntoThisNode;
+  final bool isMergedIntoParent;
+  final int? indexInParent;
   final bool isInvisible;
   final List<SemanticNodeModel> children;
+
+  static const Set<String> _meaningfulContainerFlags = <String>{
+    'scopesRoute',
+    'namesRoute',
+    'hasImplicitScrolling',
+    'isLiveRegion',
+    'isHidden',
+  };
 
   bool get hasChildren => children.isNotEmpty;
 
@@ -171,6 +185,11 @@ class SemanticNodeModel {
       'isLink',
       'isTextField',
       'isSlider',
+      'hasCheckedState',
+      'isChecked',
+      'isMixed',
+      'hasToggledState',
+      'isToggled',
     };
     const Set<String> interactiveActions = <String>{
       'tap',
@@ -185,11 +204,72 @@ class SemanticNodeModel {
 
   /// Whether a screen reader would stop on this node during traversal.
   bool get isSpokenOrFocusable {
-    if (isInvisible || flags.contains('isHidden')) return false;
+    if (isMergedIntoParent || isInvisible || flags.contains('isHidden')) {
+      return false;
+    }
     return hasSpokenText ||
         isInteractive ||
         flags.contains('isImage') ||
         flags.contains('isHeader');
+  }
+
+  /// Whether this node is a pure pass-through structural wrapper (such as
+  /// `ListView`'s `IndexedSemantics`) carrying no spoken content, interactive
+  /// controls, actions, tags, or meaningful container semantics.
+  bool get isStructuralWrapper {
+    if (isMergedIntoParent || isInvisible) return false;
+    if (isSpokenOrFocusable) return false;
+    if (actions.isNotEmpty || tags.isNotEmpty) return false;
+    if (flags.any(_meaningfulContainerFlags.contains)) return false;
+    return true;
+  }
+
+  /// All descendants absorbed into this node when
+  /// [mergeAllDescendantsIntoThisNode] is `true`.
+  List<SemanticNodeModel> get mergedDescendants {
+    if (!mergeAllDescendantsIntoThisNode || children.isEmpty) {
+      return const <SemanticNodeModel>[];
+    }
+    final List<SemanticNodeModel> result = <SemanticNodeModel>[];
+    void collect(SemanticNodeModel node) {
+      for (final SemanticNodeModel child in node.children) {
+        result.add(child);
+        collect(child);
+      }
+    }
+
+    collect(this);
+    return result;
+  }
+
+  /// Children visible in Effective (Screen Reader) mode:
+  /// - Returns empty if [mergeAllDescendantsIntoThisNode] is `true`.
+  /// - Flattens pure pass-through [isStructuralWrapper] nodes, lifting their
+  ///   effective children up.
+  List<SemanticNodeModel> get effectiveChildren {
+    if (mergeAllDescendantsIntoThisNode) {
+      return const <SemanticNodeModel>[];
+    }
+    final List<SemanticNodeModel> result = <SemanticNodeModel>[];
+    for (final SemanticNodeModel child in children) {
+      if (child.isMergedIntoParent) continue;
+      if (child.isStructuralWrapper) {
+        result.addAll(child.effectiveChildren);
+      } else {
+        result.add(child);
+      }
+    }
+    return result;
+  }
+
+  /// Total number of nodes visible in Effective (Screen Reader) mode
+  /// (always counting this node as the root).
+  int get effectiveNodeCount {
+    int count = 1;
+    for (final SemanticNodeModel child in effectiveChildren) {
+      count += child.effectiveNodeCount;
+    }
+    return count;
   }
 
   /// Human-friendly title shown in the tree row.

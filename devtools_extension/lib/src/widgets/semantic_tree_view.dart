@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controllers/semantic_tree_controller.dart';
 import '../models/semantic_node.dart';
 import '../services/semantic_audit_engine.dart';
 
@@ -8,10 +9,14 @@ class _TreeRow {
   const _TreeRow({
     required this.node,
     required this.depth,
+    required this.visibleChildren,
   });
 
   final SemanticNodeModel node;
   final int depth;
+  final List<SemanticNodeModel> visibleChildren;
+
+  bool get hasVisibleChildren => visibleChildren.isNotEmpty;
 }
 
 /// Interactive SemanticsTree list view with indentation, expand/collapse
@@ -25,6 +30,7 @@ class SemanticTreeView extends StatelessWidget {
     required this.issuesByNodeId,
     required this.traversalIndices,
     required this.showIssuesOnly,
+    this.viewMode = SemanticsTreeViewMode.effective,
     required this.onSelectNode,
     required this.onToggleExpanded,
   });
@@ -35,12 +41,19 @@ class SemanticTreeView extends StatelessWidget {
   final Map<int, List<SemanticAuditIssue>> issuesByNodeId;
   final Map<int, int> traversalIndices;
   final bool showIssuesOnly;
+  final SemanticsTreeViewMode viewMode;
   final ValueChanged<SemanticNodeModel> onSelectNode;
   final ValueChanged<int> onToggleExpanded;
 
+  List<SemanticNodeModel> _childrenFor(SemanticNodeModel node) {
+    return viewMode == SemanticsTreeViewMode.effective
+        ? node.effectiveChildren
+        : node.children;
+  }
+
   bool _subtreeHasIssue(SemanticNodeModel node) {
     if ((issuesByNodeId[node.id]?.isNotEmpty) ?? false) return true;
-    for (final SemanticNodeModel child in node.children) {
+    for (final SemanticNodeModel child in _childrenFor(node)) {
       if (_subtreeHasIssue(child)) return true;
     }
     return false;
@@ -50,9 +63,16 @@ class SemanticTreeView extends StatelessWidget {
     final List<_TreeRow> rows = <_TreeRow>[];
     void visit(SemanticNodeModel node, int depth) {
       if (showIssuesOnly && !_subtreeHasIssue(node)) return;
-      rows.add(_TreeRow(node: node, depth: depth));
-      if (node.hasChildren && expandedIds.contains(node.id)) {
-        for (final SemanticNodeModel child in node.children) {
+      final List<SemanticNodeModel> visibleChildren = _childrenFor(node);
+      rows.add(
+        _TreeRow(
+          node: node,
+          depth: depth,
+          visibleChildren: visibleChildren,
+        ),
+      );
+      if (visibleChildren.isNotEmpty && expandedIds.contains(node.id)) {
+        for (final SemanticNodeModel child in visibleChildren) {
           visit(child, depth + 1);
         }
       }
@@ -102,6 +122,8 @@ class SemanticTreeView extends StatelessWidget {
         final int? traversalIndex = traversalIndices[node.id];
         final List<SemanticAuditIssue> nodeIssues =
             issuesByNodeId[node.id] ?? const <SemanticAuditIssue>[];
+        final bool isDimmed =
+            node.isInvisible || node.isMergedIntoParent || node.isStructuralWrapper;
 
         return InkWell(
           onTap: () => onSelectNode(node),
@@ -115,107 +137,114 @@ class SemanticTreeView extends StatelessWidget {
               top: 4.0,
               bottom: 4.0,
             ),
-            child: Row(
-              children: [
-                if (node.hasChildren)
-                  InkWell(
-                    onTap: () => onToggleExpanded(node.id),
-                    borderRadius: BorderRadius.circular(4),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        isExpanded
-                            ? Icons.keyboard_arrow_down
-                            : Icons.keyboard_arrow_right,
-                        size: 16,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  )
-                else
-                  const SizedBox(width: 20),
-                if (traversalIndex != null) ...[
-                  const SizedBox(width: 2),
-                  Tooltip(
-                    message: 'Screen reader traversal order #$traversalIndex',
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 20),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: colorScheme.outlineVariant,
-                        ),
-                      ),
-                      child: Text(
-                        '$traversalIndex',
-                        textAlign: TextAlign.center,
-                        style: textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
+            child: Opacity(
+              opacity: node.isMergedIntoParent ? 0.6 : 1.0,
+              child: Row(
+                children: [
+                  if (row.hasVisibleChildren)
+                    InkWell(
+                      onTap: () => onToggleExpanded(node.id),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(
+                          isExpanded
+                              ? Icons.keyboard_arrow_down
+                              : Icons.keyboard_arrow_right,
+                          size: 16,
                           color: colorScheme.onSurfaceVariant,
                         ),
                       ),
+                    )
+                  else
+                    const SizedBox(width: 20),
+                  if (traversalIndex != null) ...[
+                    const SizedBox(width: 2),
+                    Tooltip(
+                      message: 'Screen reader traversal order #$traversalIndex',
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 20),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Text(
+                          '$traversalIndex',
+                          textAlign: TextAlign.center,
+                          style: textTheme.labelSmall?.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 6),
+                  Text(
+                    '#${node.id}',
+                    style: textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w600,
+                      color: isDimmed
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.primary,
                     ),
                   ),
-                ],
-                const SizedBox(width: 6),
-                Text(
-                  '#${node.id}',
-                  style: textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.primary,
-                  ),
-                ),
-                if (node.sourceInfo != null) ...[
-                  const SizedBox(width: 6),
-                  Tooltip(
-                    message: node.sourceInfo!.shortLocation != null
-                        ? '${node.sourceInfo!.widgetType} (${node.sourceInfo!.shortLocation})'
-                        : node.sourceInfo!.widgetType,
+                  if (node.sourceInfo != null) ...[
+                    const SizedBox(width: 6),
+                    Tooltip(
+                      message: node.sourceInfo!.shortLocation != null
+                          ? '${node.sourceInfo!.widgetType} (${node.sourceInfo!.shortLocation})'
+                          : node.sourceInfo!.widgetType,
+                      child: Text(
+                        node.sourceInfo!.widgetType,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          fontSize: 11,
+                          color: node.sourceInfo!.isLocalProject
+                              ? colorScheme.tertiary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  Flexible(
                     child: Text(
-                      node.sourceInfo!.widgetType,
+                      node.displayTitle,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                        color: node.sourceInfo!.isLocalProject
-                            ? colorScheme.tertiary
-                            : colorScheme.onSurfaceVariant,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.normal,
+                        fontStyle: (node.label.isEmpty &&
+                                    node.value.isEmpty &&
+                                    node.hint.isEmpty) ||
+                                node.isMergedIntoParent
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                        color: isDimmed
+                            ? colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.7)
+                            : colorScheme.onSurface,
                       ),
                     ),
                   ),
-                ],
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    node.displayTitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.normal,
-                      fontStyle: node.label.isEmpty &&
-                              node.value.isEmpty &&
-                              node.hint.isEmpty
-                          ? FontStyle.italic
-                          : FontStyle.normal,
-                      color: node.isInvisible
-                          ? colorScheme.onSurfaceVariant.withValues(alpha: 0.6)
-                          : colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-                if (nodeIssues.isNotEmpty) ...[
+                  if (nodeIssues.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    _AuditIndicator(issues: nodeIssues),
+                  ],
                   const SizedBox(width: 6),
-                  _AuditIndicator(issues: nodeIssues),
+                  ..._buildKeyBadges(context, node),
                 ],
-                const SizedBox(width: 6),
-                ..._buildKeyBadges(context, node),
-              ],
+              ),
             ),
           ),
         );
@@ -227,6 +256,61 @@ class SemanticTreeView extends StatelessWidget {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final List<Widget> badges = <Widget>[];
 
+    if (node.isMergedIntoParent) {
+      badges.add(
+        _InlineBadge(
+          label: 'merged up',
+          backgroundColor: colorScheme.surfaceContainerHighest,
+          foregroundColor: colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    // Tri-state checkbox / switch badges (including unchecked & off states)
+    if (node.flags.contains('isMixed')) {
+      badges.add(
+        _InlineBadge(
+          label: 'mixed',
+          backgroundColor: colorScheme.secondaryContainer,
+          foregroundColor: colorScheme.onSecondaryContainer,
+        ),
+      );
+    } else if (node.flags.contains('isChecked')) {
+      badges.add(
+        _InlineBadge(
+          label: 'checked',
+          backgroundColor: colorScheme.secondaryContainer,
+          foregroundColor: colorScheme.onSecondaryContainer,
+        ),
+      );
+    } else if (node.flags.contains('hasCheckedState')) {
+      badges.add(
+        _InlineBadge(
+          label: 'unchecked',
+          backgroundColor: colorScheme.secondaryContainer,
+          foregroundColor: colorScheme.onSecondaryContainer,
+        ),
+      );
+    }
+
+    if (node.flags.contains('isToggled')) {
+      badges.add(
+        _InlineBadge(
+          label: 'on',
+          backgroundColor: colorScheme.secondaryContainer,
+          foregroundColor: colorScheme.onSecondaryContainer,
+        ),
+      );
+    } else if (node.flags.contains('hasToggledState')) {
+      badges.add(
+        _InlineBadge(
+          label: 'off',
+          backgroundColor: colorScheme.secondaryContainer,
+          foregroundColor: colorScheme.onSecondaryContainer,
+        ),
+      );
+    }
+
     const Set<String> highlightedFlags = <String>{
       'isButton',
       'isHeader',
@@ -234,8 +318,6 @@ class SemanticTreeView extends StatelessWidget {
       'isSlider',
       'isLink',
       'isImage',
-      'isChecked',
-      'isToggled',
       'isFocused',
       'isHidden',
       'isDisabled',
@@ -265,6 +347,18 @@ class SemanticTreeView extends StatelessWidget {
               : '${node.actions.length} actions',
           backgroundColor: colorScheme.tertiaryContainer,
           foregroundColor: colorScheme.onTertiaryContainer,
+        ),
+      );
+    }
+
+    if (node.mergeAllDescendantsIntoThisNode &&
+        node.mergedDescendants.isNotEmpty &&
+        badges.length < 5) {
+      badges.add(
+        _InlineBadge(
+          label: 'merged',
+          backgroundColor: colorScheme.surfaceContainerHighest,
+          foregroundColor: colorScheme.onSurfaceVariant,
         ),
       );
     }

@@ -104,6 +104,9 @@ class SemanticsDumpParser {
     if (summary.contains('merge boundary')) {
       node.mergeAllDescendantsIntoThisNode = true;
     }
+    if (summary.contains('merged up')) {
+      node.isMergedIntoParent = true;
+    }
     if (summary.contains('invisible')) {
       node.isInvisible = true;
     }
@@ -134,6 +137,9 @@ class SemanticsDumpParser {
       node.mergeAllDescendantsIntoThisNode =
           line.substring('mergeAllDescendantsIntoThisNode:'.length).trim() ==
               'true';
+    } else if (line.startsWith('indexInParent:')) {
+      node.indexInParent =
+          int.tryParse(line.substring('indexInParent:'.length).trim());
     }
   }
 
@@ -174,26 +180,90 @@ class _MutableNode {
   final List<String> tags = <String>[];
   String? textDirection;
   bool mergeAllDescendantsIntoThisNode = false;
+  bool isMergedIntoParent = false;
+  int? indexInParent;
   bool isInvisible = false;
   final List<_MutableNode> children = <_MutableNode>[];
 
-  SemanticNodeModel build() {
+  SemanticNodeModel build({bool ancestorMergesDescendants = false}) {
+    final bool effectiveMergedIntoParent =
+        isMergedIntoParent || ancestorMergesDescendants;
+    final bool childrenMerged =
+        ancestorMergesDescendants || mergeAllDescendantsIntoThisNode;
+
+    final List<SemanticNodeModel> builtChildren = children
+        .map((child) => child.build(ancestorMergesDescendants: childrenMerged))
+        .toList();
+
+    String mergedLabel = label;
+    String mergedValue = value;
+    String mergedIncreasedValue = increasedValue;
+    String mergedDecreasedValue = decreasedValue;
+    String mergedHint = hint;
+    String mergedTooltip = tooltip;
+    String? mergedTextDirection = textDirection;
+    final Set<String> mergedFlags = Set<String>.of(flags);
+    final Set<String> mergedActions = Set<String>.of(actions);
+    final Set<String> mergedTags = Set<String>.of(tags);
+
+    if (mergeAllDescendantsIntoThisNode && builtChildren.isNotEmpty) {
+      void absorb(SemanticNodeModel descendant) {
+        if (descendant.label.isNotEmpty) {
+          mergedLabel = mergedLabel.isEmpty
+              ? descendant.label
+              : '$mergedLabel\n${descendant.label}';
+        }
+        if (descendant.hint.isNotEmpty) {
+          mergedHint = mergedHint.isEmpty
+              ? descendant.hint
+              : '$mergedHint\n${descendant.hint}';
+        }
+        if (mergedValue.isEmpty && descendant.value.isNotEmpty) {
+          mergedValue = descendant.value;
+        }
+        if (mergedIncreasedValue.isEmpty &&
+            descendant.increasedValue.isNotEmpty) {
+          mergedIncreasedValue = descendant.increasedValue;
+        }
+        if (mergedDecreasedValue.isEmpty &&
+            descendant.decreasedValue.isNotEmpty) {
+          mergedDecreasedValue = descendant.decreasedValue;
+        }
+        if (mergedTooltip.isEmpty && descendant.tooltip.isNotEmpty) {
+          mergedTooltip = descendant.tooltip;
+        }
+        mergedTextDirection ??= descendant.textDirection;
+        mergedFlags.addAll(descendant.flags);
+        mergedActions.addAll(descendant.actions);
+        mergedTags.addAll(descendant.tags);
+        for (final SemanticNodeModel nested in descendant.children) {
+          absorb(nested);
+        }
+      }
+
+      for (final SemanticNodeModel child in builtChildren) {
+        absorb(child);
+      }
+    }
+
     return SemanticNodeModel(
       id: id,
-      label: label,
-      value: value,
-      increasedValue: increasedValue,
-      decreasedValue: decreasedValue,
-      hint: hint,
-      tooltip: tooltip,
+      label: mergedLabel,
+      value: mergedValue,
+      increasedValue: mergedIncreasedValue,
+      decreasedValue: mergedDecreasedValue,
+      hint: mergedHint,
+      tooltip: mergedTooltip,
       rect: rect,
-      flags: List<String>.unmodifiable(flags),
-      actions: List<String>.unmodifiable(actions),
-      tags: List<String>.unmodifiable(tags),
-      textDirection: textDirection,
+      flags: List<String>.unmodifiable(mergedFlags),
+      actions: List<String>.unmodifiable(mergedActions),
+      tags: List<String>.unmodifiable(mergedTags),
+      textDirection: mergedTextDirection,
       mergeAllDescendantsIntoThisNode: mergeAllDescendantsIntoThisNode,
+      isMergedIntoParent: effectiveMergedIntoParent,
+      indexInParent: indexInParent,
       isInvisible: isInvisible,
-      children: children.map((child) => child.build()).toList(),
+      children: builtChildren,
     );
   }
 }

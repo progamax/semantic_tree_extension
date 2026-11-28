@@ -52,7 +52,10 @@ class _SemanticTreeScreenState extends State<SemanticTreeScreen> {
                         AreaPaneHeader(
                           title: Text(
                             _controller.rootNode != null
-                                ? 'Semantics Tree (${_controller.rootNode!.totalNodeCount} nodes)'
+                                ? _controller.viewMode ==
+                                        SemanticsTreeViewMode.effective
+                                    ? 'Semantics Tree (${_controller.rootNode!.effectiveNodeCount} nodes)'
+                                    : 'Semantics Tree (${_controller.rootNode!.totalNodeCount} raw nodes)'
                                 : 'Semantics Tree',
                           ),
                           includeTopBorder: false,
@@ -118,6 +121,10 @@ class _SemanticTreeScreenState extends State<SemanticTreeScreen> {
           label: 'Collapse All',
           onPressed:
               _controller.rootNode == null ? null : _controller.collapseAll,
+        ),
+        _ViewModeToggle(
+          mode: _controller.viewMode,
+          onChanged: _controller.setViewMode,
         ),
         _TraversalOrderToggle(
           order: _controller.traversalOrder,
@@ -206,8 +213,51 @@ class _SemanticTreeScreenState extends State<SemanticTreeScreen> {
       issuesByNodeId: _controller.issuesByNodeId,
       traversalIndices: _controller.traversalIndices,
       showIssuesOnly: _controller.showIssuesOnly,
+      viewMode: _controller.viewMode,
       onSelectNode: _controller.selectNode,
       onToggleExpanded: _controller.toggleExpanded,
+    );
+  }
+}
+
+class _ViewModeToggle extends StatelessWidget {
+  const _ViewModeToggle({
+    required this.mode,
+    required this.onChanged,
+  });
+
+  final SemanticsTreeViewMode mode;
+  final ValueChanged<SemanticsTreeViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+
+    return Tooltip(
+      message:
+          'Effective: matches VoiceOver, TalkBack & showSemanticsDebugger\n'
+          'Raw: full internal Flutter SemanticsNode hierarchy',
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: colorScheme.outlineVariant),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _OrderSegment(
+              label: 'Effective',
+              selected: mode == SemanticsTreeViewMode.effective,
+              onTap: () => onChanged(SemanticsTreeViewMode.effective),
+            ),
+            _OrderSegment(
+              label: 'Raw',
+              selected: mode == SemanticsTreeViewMode.raw,
+              onTap: () => onChanged(SemanticsTreeViewMode.raw),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -111,4 +111,85 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'captureSemanticsTree serializes merge flags, isMergedIntoParent, and tri-state checked/toggled flags',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                SwitchListTile(
+                  title: const Text('Enable notifications'),
+                  value: true,
+                  onChanged: (_) {},
+                ),
+                CheckboxListTile(
+                  title: const Text('Accept terms & conditions'),
+                  value: false,
+                  onChanged: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final SemanticsHandle handle = tester.ensureSemantics();
+      try {
+        await tester.pump();
+
+        final Map<String, Object?>? tree =
+            await SemanticTreeExtension.captureSemanticsTree();
+        expect(tree, isNotNull);
+
+        Map<String, Object?>? findByLabelContains(
+          Map<String, Object?> node,
+          String needle,
+        ) {
+          final String label = (node['label'] as String?) ?? '';
+          if (label.contains(needle)) return node;
+          final List<Object?> children =
+              (node['children'] as List<Object?>?) ?? const <Object?>[];
+          for (final Object? child in children) {
+            if (child is Map<String, Object?>) {
+              final Map<String, Object?>? match =
+                  findByLabelContains(child, needle);
+              if (match != null) return match;
+            }
+          }
+          return null;
+        }
+
+        final Map<String, Object?>? checkboxTile = findByLabelContains(
+          tree!,
+          'Accept terms & conditions',
+        );
+        expect(checkboxTile, isNotNull);
+        expect(checkboxTile!['mergeAllDescendantsIntoThisNode'], isTrue);
+        expect(checkboxTile['isMergedIntoParent'], isFalse);
+        expect(checkboxTile['flags'], contains('hasCheckedState'));
+        expect(checkboxTile['flags'], isNot(contains('isChecked')));
+
+        final List<Object?> checkboxChildren =
+            (checkboxTile['children'] as List<Object?>?) ?? const <Object?>[];
+        for (final Object? child in checkboxChildren) {
+          expect((child! as Map<String, Object?>)['isMergedIntoParent'], isTrue);
+        }
+
+        final Map<String, Object?>? switchTile = findByLabelContains(
+          tree,
+          'Enable notifications',
+        );
+        expect(switchTile, isNotNull);
+        expect(switchTile!['mergeAllDescendantsIntoThisNode'], isTrue);
+        expect(switchTile['flags'], contains('hasToggledState'));
+        expect(switchTile['flags'], contains('isToggled'));
+      } finally {
+        SemanticTreeExtension.disposeHandle();
+        handle.dispose();
+      }
+    },
+  );
 }

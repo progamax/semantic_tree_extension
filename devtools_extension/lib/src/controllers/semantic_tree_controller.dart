@@ -6,6 +6,14 @@ import '../models/semantic_node.dart';
 import '../services/semantic_audit_engine.dart';
 import '../services/semantics_tree_service.dart';
 
+/// Controls whether the tree displays the effective screen-reader hierarchy
+/// (matching VoiceOver, TalkBack, and `showSemanticsDebugger`) or Flutter's
+/// full internal raw `SemanticsNode` hierarchy.
+enum SemanticsTreeViewMode {
+  effective,
+  raw,
+}
+
 /// Holds state and interactions for the SemanticsTree viewer, audit engine,
 /// traversal order numbering, and live on-device highlight.
 class SemanticTreeController extends ChangeNotifier {
@@ -17,6 +25,7 @@ class SemanticTreeController extends ChangeNotifier {
   SemanticNodeModel? _selectedNode;
   SemanticsDataSource? _dataSource;
   SemanticsTraversalOrder _traversalOrder = SemanticsTraversalOrder.traversal;
+  SemanticsTreeViewMode _viewMode = SemanticsTreeViewMode.effective;
   final Set<int> _expandedIds = <int>{};
   Map<int, List<SemanticAuditIssue>> _issuesByNodeId =
       const <int, List<SemanticAuditIssue>>{};
@@ -33,6 +42,7 @@ class SemanticTreeController extends ChangeNotifier {
   SemanticNodeModel? get selectedNode => _selectedNode;
   SemanticsDataSource? get dataSource => _dataSource;
   SemanticsTraversalOrder get traversalOrder => _traversalOrder;
+  SemanticsTreeViewMode get viewMode => _viewMode;
   Set<int> get expandedIds => _expandedIds;
   Map<int, List<SemanticAuditIssue>> get issuesByNodeId => _issuesByNodeId;
   Map<int, int> get traversalIndices => _traversalIndices;
@@ -78,9 +88,13 @@ class SemanticTreeController extends ChangeNotifier {
         _traversalIndices = _computeTraversalIndices(_rootNode!);
 
         final int? previousId = _selectedNode?.id;
-        _selectedNode = previousId != null
-            ? (_rootNode!.findById(previousId) ?? _rootNode)
-            : _rootNode;
+        if (previousId != null) {
+          _selectedNode = _viewMode == SemanticsTreeViewMode.effective
+              ? _resolveEffectiveSelection(_rootNode!, previousId)
+              : (_rootNode!.findById(previousId) ?? _rootNode);
+        } else {
+          _selectedNode = _rootNode;
+        }
       } else {
         _selectedNode = null;
         _issuesByNodeId = const <int, List<SemanticAuditIssue>>{};
@@ -108,6 +122,16 @@ class SemanticTreeController extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  void setViewMode(SemanticsTreeViewMode mode) {
+    if (_viewMode == mode) return;
+    _viewMode = mode;
+    if (_rootNode != null && _selectedNode != null &&
+        mode == SemanticsTreeViewMode.effective) {
+      _selectedNode = _resolveEffectiveSelection(_rootNode!, _selectedNode!.id);
+    }
+    notifyListeners();
   }
 
   Future<void> setTraversalOrder(SemanticsTraversalOrder order) async {
@@ -177,13 +201,66 @@ class SemanticTreeController extends ChangeNotifier {
     return count;
   }
 
+  static SemanticNodeModel _resolveEffectiveSelection(
+    SemanticNodeModel root,
+    int targetId,
+  ) {
+    // Check if targetId is already visible in the effective tree.
+    SemanticNodeModel? findInEffective(SemanticNodeModel node) {
+      if (node.id == targetId) return node;
+      for (final SemanticNodeModel child in node.effectiveChildren) {
+        final SemanticNodeModel? match = findInEffective(child);
+        if (match != null) return match;
+      }
+      return null;
+    }
+
+    final SemanticNodeModel? direct = findInEffective(root);
+    if (direct != null) return direct;
+
+    // Otherwise locate the nearest visible ancestor (e.g. merge boundary for a
+    // merged child) or first effective child (for a collapsed structural wrapper).
+    SemanticNodeModel? locateNearest(
+      SemanticNodeModel node,
+      SemanticNodeModel nearestVisible,
+    ) {
+      final bool isVisible =
+          identical(node, root) ||
+          (!node.isMergedIntoParent && !node.isStructuralWrapper);
+      final SemanticNodeModel currentVisible =
+          isVisible ? node : nearestVisible;
+
+      if (node.id == targetId) {
+        if (!isVisible && node.isStructuralWrapper) {
+          final List<SemanticNodeModel> lifted = node.effectiveChildren;
+          if (lifted.isNotEmpty) return lifted.first;
+        }
+        return currentVisible;
+      }
+
+      for (final SemanticNodeModel child in node.children) {
+        final SemanticNodeModel? found = locateNearest(child, currentVisible);
+        if (found != null) return found;
+      }
+      return null;
+    }
+
+    return locateNearest(root, root) ?? root;
+  }
+
   static Map<int, int> _computeTraversalIndices(SemanticNodeModel root) {
     final Map<int, int> indices = <int, int>{};
     int nextIndex = 1;
 
     void visit(SemanticNodeModel node) {
+      if (node.isMergedIntoParent) {
+        return;
+      }
       if (node.isSpokenOrFocusable) {
         indices[node.id] = nextIndex++;
+      }
+      if (node.mergeAllDescendantsIntoThisNode) {
+        return;
       }
       for (final SemanticNodeModel child in node.children) {
         visit(child);

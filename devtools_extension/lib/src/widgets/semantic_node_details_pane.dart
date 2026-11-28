@@ -85,6 +85,29 @@ class _SemanticNodeDetailsPaneState extends State<SemanticNodeDetailsPane> {
             label: 'Merge descendants',
             value: selected.mergeAllDescendantsIntoThisNode ? 'true' : 'false',
           ),
+          if (selected.isMergedIntoParent)
+            const _PropertyRow(
+              label: 'Merged into parent',
+              value: 'true (absorbed by ancestor merge boundary)',
+            ),
+          if (selected.mergeAllDescendantsIntoThisNode &&
+              selected.mergedDescendants.isNotEmpty)
+            _PropertyRow(
+              label: 'Merged descendants',
+              value: selected.mergedDescendants
+                  .map(
+                    (SemanticNodeModel d) => d.sourceInfo != null
+                        ? '#${d.id} ${d.sourceInfo!.widgetType}'
+                        : '#${d.id}',
+                  )
+                  .join(', '),
+              monospace: true,
+            ),
+          if (selected.indexInParent != null)
+            _PropertyRow(
+              label: 'Index in parent',
+              value: '${selected.indexInParent}',
+            ),
           if (selected.isInvisible)
             const _PropertyRow(label: 'Invisible', value: 'true'),
           const Divider(height: 20),

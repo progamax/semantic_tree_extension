@@ -193,6 +193,8 @@ abstract final class SemanticTreeExtension {
       'tags': const <String>[],
       'textDirection': null,
       'mergeAllDescendantsIntoThisNode': false,
+      'isMergedIntoParent': false,
+      'indexInParent': null,
       'isInvisible': false,
       'children': roots
           .map(
@@ -337,6 +339,8 @@ abstract final class SemanticTreeExtension {
       'tags': tags,
       'textDirection': data.textDirection?.name,
       'mergeAllDescendantsIntoThisNode': node.mergeAllDescendantsIntoThisNode,
+      'isMergedIntoParent': node.isMergedIntoParent,
+      'indexInParent': node.indexInParent,
       'isInvisible': node.isInvisible,
       'children': sortedChildren
           .map(
@@ -385,9 +389,11 @@ abstract final class SemanticTreeExtension {
     }
     if (collection.isEnabled == Tristate.isTrue) flags.add('isEnabled');
     if (collection.isEnabled == Tristate.isFalse) flags.add('isDisabled');
+    if (collection.isChecked != CheckedState.none) flags.add('hasCheckedState');
     if (collection.isChecked == CheckedState.isTrue) flags.add('isChecked');
     if (collection.isChecked == CheckedState.mixed) flags.add('isMixed');
     if (collection.isSelected == Tristate.isTrue) flags.add('isSelected');
+    if (collection.isToggled != Tristate.none) flags.add('hasToggledState');
     if (collection.isToggled == Tristate.isTrue) flags.add('isToggled');
     if (collection.isExpanded == Tristate.isTrue) flags.add('isExpanded');
     if (collection.isRequired == Tristate.isTrue) flags.add('isRequired');
