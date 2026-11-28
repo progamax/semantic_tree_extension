@@ -1,6 +1,6 @@
 name: semantic_tree_extension
 description: A Flutter DevTools extension to inspect and visualize the SemanticsTree in real time.
-version: 1.0.0
+version: 1.0.1
 repository: https://github.com/progamax/semantic_tree_extension
 issue_tracker: https://github.com/progamax/semantic_tree_extension/issues
 topics:

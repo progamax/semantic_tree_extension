@@ -18,8 +18,6 @@ A Flutter DevTools extension to inspect, audit, and visualize the **SemanticsTre
   - Right pane: detailed property inspector (`label`, `value`, `hint`, `tooltip`, `globalRect`, `localRect`, `flags`, `actions`, `tags`, `textDirection`) and widget source location.
 - **Accessibility Audit & Quick Fixes**:
   - Automatic detection of common accessibility issues (missing labels, small tap targets, duplicate interactive labels) with copyable Flutter quick-fix snippets.
-- **Screen Reader Simulator**:
-  - Live VoiceOver / TalkBack announcement preview for the selected semantic node.
 - **Live Highlight Overlay & Traversal Order**:
   - Highlight semantic nodes directly on the running app and switch between `Traversal` and `Hit Test` order, or `Effective` and `Raw` tree views.
 
