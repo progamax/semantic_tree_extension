@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/semantic_node.dart';
-import '../services/screen_reader_simulator.dart';
 import '../services/semantic_audit_engine.dart';
 
 /// Right-hand details inspector displaying:
-/// 1. Live VoiceOver / TalkBack spoken preview
+/// 1. Widget & Dart source location (when available)
 /// 2. Automated Accessibility Audit & copyable Quick Fix snippets
 /// 3. Full semantic properties, geometry, flags, actions, and tags
-class SemanticNodeDetailsPane extends StatefulWidget {
+class SemanticNodeDetailsPane extends StatelessWidget {
   const SemanticNodeDetailsPane({
     super.key,
     required this.node,
@@ -22,16 +21,8 @@ class SemanticNodeDetailsPane extends StatefulWidget {
   final int? traversalIndex;
 
   @override
-  State<SemanticNodeDetailsPane> createState() =>
-      _SemanticNodeDetailsPaneState();
-}
-
-class _SemanticNodeDetailsPaneState extends State<SemanticNodeDetailsPane> {
-  ScreenReaderPlatform _platform = ScreenReaderPlatform.voiceOver;
-
-  @override
   Widget build(BuildContext context) {
-    final SemanticNodeModel? selected = widget.node;
+    final SemanticNodeModel? selected = node;
     if (selected == null) {
       return Center(
         child: Text(
@@ -44,41 +35,33 @@ class _SemanticNodeDetailsPaneState extends State<SemanticNodeDetailsPane> {
     }
 
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final ScreenReaderAnnouncement announcement =
-        ScreenReaderSimulator.simulate(selected, platform: _platform);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ScreenReaderPreviewCard(
-            platform: _platform,
-            announcement: announcement,
-            onPlatformChanged: (ScreenReaderPlatform value) {
-              setState(() => _platform = value);
-            },
-          ),
           if (selected.sourceInfo != null) ...[
-            const SizedBox(height: 12),
             _SourceLocationCard(sourceInfo: selected.sourceInfo!),
-          ],
-          if (widget.issues.isNotEmpty) ...[
             const SizedBox(height: 12),
+          ],
+          if (issues.isNotEmpty) ...[
             _SectionTitle(
-              title: 'Accessibility Audit (${widget.issues.length})',
+              title: 'Accessibility Audit (${issues.length})',
             ),
-            for (final SemanticAuditIssue issue in widget.issues) ...[
+            for (final SemanticAuditIssue issue in issues) ...[
               _AuditIssueCard(issue: issue),
               const SizedBox(height: 8),
             ],
+            const Divider(height: 20),
+          ] else if (selected.sourceInfo != null) ...[
+            const Divider(height: 20),
           ],
-          const Divider(height: 20),
           _SectionTitle(title: 'Node #${selected.id}'),
-          if (widget.traversalIndex != null)
+          if (traversalIndex != null)
             _PropertyRow(
               label: 'Traversal order',
-              value: '#${widget.traversalIndex}',
+              value: '#$traversalIndex',
             ),
           _PropertyRow(label: 'Children', value: '${selected.children.length}'),
           _PropertyRow(
@@ -345,143 +328,6 @@ class _SourceLocationCardState extends State<_SourceLocationCard> {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ScreenReaderPreviewCard extends StatelessWidget {
-  const _ScreenReaderPreviewCard({
-    required this.platform,
-    required this.announcement,
-    required this.onPlatformChanged,
-  });
-
-  final ScreenReaderPlatform platform;
-  final ScreenReaderAnnouncement announcement;
-  final ValueChanged<ScreenReaderPlatform> onPlatformChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final TextTheme textTheme = Theme.of(context).textTheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    announcement.isSkipped
-                        ? Icons.volume_off_outlined
-                        : Icons.record_voice_over_outlined,
-                    size: 16,
-                    color: announcement.isSkipped
-                        ? colorScheme.onSurfaceVariant
-                        : colorScheme.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Screen Reader Preview',
-                    style: textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _PlatformChip(
-                    label: 'VoiceOver',
-                    selected: platform == ScreenReaderPlatform.voiceOver,
-                    onTap: () =>
-                        onPlatformChanged(ScreenReaderPlatform.voiceOver),
-                  ),
-                  const SizedBox(width: 4),
-                  _PlatformChip(
-                    label: 'TalkBack',
-                    selected: platform == ScreenReaderPlatform.talkBack,
-                    onTap: () =>
-                        onPlatformChanged(ScreenReaderPlatform.talkBack),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (announcement.isSkipped)
-            Text(
-              'Skipped: ${announcement.skipReason}',
-              style: textTheme.bodySmall?.copyWith(
-                fontStyle: FontStyle.italic,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            )
-          else
-            SelectableText(
-              '« ${announcement.utterance} »',
-              style: textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: colorScheme.onSurface,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlatformChip extends StatelessWidget {
-  const _PlatformChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: selected ? colorScheme.primaryContainer : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: selected ? colorScheme.primary : colorScheme.outlineVariant,
-          ),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: selected
-                    ? colorScheme.onPrimaryContainer
-                    : colorScheme.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-              ),
-        ),
       ),
     );
   }

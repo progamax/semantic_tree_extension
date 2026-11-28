@@ -7,7 +7,7 @@ import 'semantic_node_details_pane.dart';
 import 'semantic_tree_view.dart';
 
 /// Main DevTools screen presenting the SemanticsTree on the left and the
-/// selected node's screen reader preview, audit quick fixes, and properties
+/// selected node's source location, audit quick fixes, and semantic properties
 /// on the right.
 class SemanticTreeScreen extends StatefulWidget {
   const SemanticTreeScreen({

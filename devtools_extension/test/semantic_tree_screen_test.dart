@@ -31,7 +31,7 @@ class _FakeSemanticsTreeService implements SemanticsTreeService {
 
 void main() {
   testWidgets(
-    'renders tree, audit quick fixes, screen reader preview, order toggle, and live highlight',
+    'renders tree, audit quick fixes, source location, order toggle, and live highlight',
     (WidgetTester tester) async {
       const SemanticNodeModel mockTree = SemanticNodeModel(
         id: 0,
@@ -90,27 +90,15 @@ void main() {
       // Audit summary button should detect 1 error + 1 warning on node #5
       expect(find.text('1 err · 1 warn'), findsOneWidget);
 
-      // Select node #4 -> verifies Screen Reader preview & live highlight RPC
+      // Select node #4 -> verifies Widget & Source Location & live highlight RPC
       await tester.tap(find.text('#4'));
       await tester.pump();
 
       expect(find.text('Node Details (#4)'), findsOneWidget);
       expect(find.text('Widget & Source Location'), findsOneWidget);
       expect(find.text('lib/main.dart:84:19'), findsOneWidget);
-      expect(
-        find.text('« Increment, button — Adds 1 to counter »'),
-        findsOneWidget,
-      );
       expect(fakeService.lastHighlightedNodeId, 4);
       expect(fakeService.lastHighlightedTraversalIndex, 2);
-
-      // Switch Screen Reader Preview to TalkBack
-      await tester.tap(find.text('TalkBack'));
-      await tester.pump();
-      expect(
-        find.text('« Increment, button. Adds 1 to counter »'),
-        findsOneWidget,
-      );
 
       // Select node #5 -> verifies Audit Quick Fix cards
       await tester.tap(find.text('#5'));
@@ -204,14 +192,11 @@ void main() {
       expect(find.text('merged up'), findsOneWidget);
       expect(find.text('No issues'), findsOneWidget);
 
-      // Select merged child #16 -> verify skipped preview & switch back to Effective re-selects #15
+      // Select merged child #16 -> verify merged-into-parent metadata & switch back to Effective re-selects #15
       await tester.tap(find.text('#16'));
       await tester.pump();
       expect(find.text('Node Details (#16)'), findsOneWidget);
-      expect(
-        find.textContaining('Merged into an ancestor SemanticsNode'),
-        findsOneWidget,
-      );
+      expect(find.text('Merged into parent'), findsOneWidget);
 
       await tester.tap(find.text('Effective'));
       await tester.pumpAndSettle();
