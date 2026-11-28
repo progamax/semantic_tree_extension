@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'semantics_highlight_overlay.dart';
+import 'semantics_source_resolver.dart';
 
 /// Entry point to enable the structured JSON VM Service Extensions for
 /// the `semantic_tree_extension` Flutter DevTools Extension.
@@ -164,12 +165,15 @@ abstract final class SemanticTreeExtension {
     }
 
     final double dpr = _currentDevicePixelRatio();
+    final Map<int, ResolvedSemanticsSource> sourceMap =
+        SemanticsSourceResolver.buildSourceMap();
 
     if (roots.length == 1) {
       return serializeSemanticsNode(
         roots.first,
         sortOrder: sortOrder,
         devicePixelRatio: dpr,
+        sourceMap: sourceMap,
       );
     }
 
@@ -183,6 +187,7 @@ abstract final class SemanticTreeExtension {
       'tooltip': '',
       'rect': null,
       'globalRect': null,
+      'sourceInfo': null,
       'flags': const <String>[],
       'actions': const <String>[],
       'tags': const <String>[],
@@ -195,6 +200,7 @@ abstract final class SemanticTreeExtension {
               node,
               sortOrder: sortOrder,
               devicePixelRatio: dpr,
+              sourceMap: sourceMap,
             ),
           )
           .toList(),
@@ -282,6 +288,8 @@ abstract final class SemanticTreeExtension {
     DebugSemanticsDumpOrder sortOrder = DebugSemanticsDumpOrder.traversalOrder,
     Matrix4? parentTransform,
     double devicePixelRatio = 1.0,
+    Map<int, ResolvedSemanticsSource> sourceMap =
+        const <int, ResolvedSemanticsSource>{},
   }) {
     final SemanticsData data = node.getSemanticsData();
 
@@ -323,6 +331,7 @@ abstract final class SemanticTreeExtension {
       'tooltip': data.tooltip,
       'rect': _rectToJson(data.rect),
       'globalRect': _rectToJson(logicalGlobalRect),
+      'sourceInfo': sourceMap[node.id]?.toJson(),
       'flags': flags,
       'actions': actions,
       'tags': tags,
@@ -336,6 +345,7 @@ abstract final class SemanticTreeExtension {
               sortOrder: sortOrder,
               parentTransform: effectiveTransform,
               devicePixelRatio: devicePixelRatio,
+              sourceMap: sourceMap,
             ),
           )
           .toList(),

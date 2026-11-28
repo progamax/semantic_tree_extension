@@ -78,6 +78,18 @@ void main() {
         expect((globalRect!['width'] as num).toDouble(), greaterThan(0));
         expect((globalRect['height'] as num).toDouble(), greaterThan(0));
 
+        final Map<String, Object?>? sourceInfo =
+            buttonNode['sourceInfo'] as Map<String, Object?>?;
+        expect(sourceInfo, isNotNull);
+        expect(sourceInfo!['widgetType'], 'ElevatedButton');
+        expect(sourceInfo['renderObjectType'], isA<String>());
+        expect(
+          sourceInfo['shortFile'],
+          'test/semantics_service_extension_test.dart',
+        );
+        expect(sourceInfo['line'], isA<int>());
+        expect(sourceInfo['isLocalProject'], isTrue);
+
         // Highlight the button live on the app's Overlay
         final int buttonId = buttonNode['id']! as int;
         final bool highlighted = SemanticTreeExtension.highlightNodeById(

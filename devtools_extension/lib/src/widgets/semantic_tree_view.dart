@@ -172,6 +172,24 @@ class SemanticTreeView extends StatelessWidget {
                     color: colorScheme.primary,
                   ),
                 ),
+                if (node.sourceInfo != null) ...[
+                  const SizedBox(width: 6),
+                  Tooltip(
+                    message: node.sourceInfo!.shortLocation != null
+                        ? '${node.sourceInfo!.widgetType} (${node.sourceInfo!.shortLocation})'
+                        : node.sourceInfo!.widgetType,
+                    child: Text(
+                      node.sourceInfo!.widgetType,
+                      style: textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        color: node.sourceInfo!.isLocalProject
+                            ? colorScheme.tertiary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(

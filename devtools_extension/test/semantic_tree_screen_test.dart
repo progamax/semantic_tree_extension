@@ -44,6 +44,15 @@ void main() {
             flags: ['isButton', 'isFocusable'],
             actions: ['tap'],
             globalRect: SemanticRect(left: 20, top: 100, right: 160, bottom: 148),
+            sourceInfo: SemanticSourceInfo(
+              widgetType: 'ElevatedButton',
+              renderObjectType: 'RenderSemanticsAnnotations',
+              file: 'file:///app/lib/main.dart',
+              shortFile: 'lib/main.dart',
+              line: 84,
+              column: 19,
+              isLocalProject: true,
+            ),
           ),
           SemanticNodeModel(
             id: 5,
@@ -85,6 +94,8 @@ void main() {
       await tester.pump();
 
       expect(find.text('Node Details (#4)'), findsOneWidget);
+      expect(find.text('Widget & Source Location'), findsOneWidget);
+      expect(find.text('lib/main.dart:84:19'), findsOneWidget);
       expect(
         find.text('« Increment, button — Adds 1 to counter »'),
         findsOneWidget,

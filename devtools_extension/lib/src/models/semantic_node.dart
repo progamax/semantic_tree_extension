@@ -31,6 +31,56 @@ class SemanticRect {
   }
 }
 
+/// Source widget and file location metadata linked to a [SemanticNodeModel].
+class SemanticSourceInfo {
+  const SemanticSourceInfo({
+    required this.widgetType,
+    required this.renderObjectType,
+    this.file,
+    this.shortFile,
+    this.line,
+    this.column,
+    this.isLocalProject = false,
+  });
+
+  factory SemanticSourceInfo.fromJson(Map<String, Object?> json) {
+    return SemanticSourceInfo(
+      widgetType: (json['widgetType'] as String?) ?? 'Unknown',
+      renderObjectType: (json['renderObjectType'] as String?) ?? 'RenderObject',
+      file: json['file'] as String?,
+      shortFile: json['shortFile'] as String?,
+      line: (json['line'] as num?)?.toInt(),
+      column: (json['column'] as num?)?.toInt(),
+      isLocalProject: (json['isLocalProject'] as bool?) ?? false,
+    );
+  }
+
+  final String widgetType;
+  final String renderObjectType;
+  final String? file;
+  final String? shortFile;
+  final int? line;
+  final int? column;
+  final bool isLocalProject;
+
+  /// Compact display string such as `lib/main.dart:84`.
+  String? get shortLocation {
+    final String? path = shortFile ?? file;
+    if (path == null || path.isEmpty) return null;
+    if (line != null) return '$path:$line';
+    return path;
+  }
+
+  /// Detailed location string such as `lib/main.dart:84:19`.
+  String? get detailedLocation {
+    final String? path = shortFile ?? file;
+    if (path == null || path.isEmpty) return null;
+    if (line != null && column != null) return '$path:$line:$column';
+    if (line != null) return '$path:$line';
+    return path;
+  }
+}
+
 /// Immutable representation of a node in Flutter's SemanticsTree.
 class SemanticNodeModel {
   const SemanticNodeModel({
@@ -43,6 +93,7 @@ class SemanticNodeModel {
     this.tooltip = '',
     this.rect,
     this.globalRect,
+    this.sourceInfo,
     this.flags = const <String>[],
     this.actions = const <String>[],
     this.tags = const <String>[],
@@ -66,6 +117,7 @@ class SemanticNodeModel {
       tooltip: (json['tooltip'] as String?) ?? '',
       rect: _parseRect(json['rect']),
       globalRect: _parseRect(json['globalRect']),
+      sourceInfo: _parseSourceInfo(json['sourceInfo']),
       flags: _stringList(json['flags']),
       actions: _stringList(json['actions']),
       tags: _stringList(json['tags']),
@@ -92,6 +144,7 @@ class SemanticNodeModel {
   final String tooltip;
   final SemanticRect? rect;
   final SemanticRect? globalRect;
+  final SemanticSourceInfo? sourceInfo;
   final List<String> flags;
   final List<String> actions;
   final List<String> tags;
@@ -181,6 +234,16 @@ class SemanticNodeModel {
     }
     if (raw is Map) {
       return SemanticRect.fromJson(Map<String, Object?>.from(raw));
+    }
+    return null;
+  }
+
+  static SemanticSourceInfo? _parseSourceInfo(Object? raw) {
+    if (raw is Map<String, Object?>) {
+      return SemanticSourceInfo.fromJson(raw);
+    }
+    if (raw is Map) {
+      return SemanticSourceInfo.fromJson(Map<String, Object?>.from(raw));
     }
     return null;
   }
