@@ -38,20 +38,29 @@ class SemanticSourceInfo {
     required this.renderObjectType,
     this.file,
     this.shortFile,
+    this.packageName,
     this.line,
     this.column,
     this.isLocalProject = false,
+    this.packageSource,
   });
 
   factory SemanticSourceInfo.fromJson(Map<String, Object?> json) {
+    final Object? pkgRaw = json['packageSource'];
     return SemanticSourceInfo(
       widgetType: (json['widgetType'] as String?) ?? 'Unknown',
       renderObjectType: (json['renderObjectType'] as String?) ?? 'RenderObject',
       file: json['file'] as String?,
       shortFile: json['shortFile'] as String?,
+      packageName: json['packageName'] as String?,
       line: (json['line'] as num?)?.toInt(),
       column: (json['column'] as num?)?.toInt(),
       isLocalProject: (json['isLocalProject'] as bool?) ?? false,
+      packageSource: pkgRaw is Map<String, Object?>
+          ? SemanticSourceInfo.fromJson(pkgRaw)
+          : pkgRaw is Map
+              ? SemanticSourceInfo.fromJson(Map<String, Object?>.from(pkgRaw))
+              : null,
     );
   }
 
@@ -59,9 +68,15 @@ class SemanticSourceInfo {
   final String renderObjectType;
   final String? file;
   final String? shortFile;
+  final String? packageName;
   final int? line;
   final int? column;
   final bool isLocalProject;
+
+  /// When this node is created by a widget from an external package or Design
+  /// System, [packageSource] points to the underlying implementation inside
+  /// that package while this instance points to the host app call site.
+  final SemanticSourceInfo? packageSource;
 
   /// Compact display string such as `lib/main.dart:84`.
   String? get shortLocation {

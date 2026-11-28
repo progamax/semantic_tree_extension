@@ -2,8 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semantic_tree_extension/semantic_tree_extension.dart';
 import 'package:semantic_tree_extension/src/semantics_highlight_overlay.dart';
+import 'package:semantic_tree_extension/src/semantics_source_resolver.dart';
 
 void main() {
+  group('SemanticsSourceResolver path helpers', () {
+    test('extracts package names and formats design system paths', () {
+      expect(
+        SemanticsSourceResolver.extractPackageName(
+          'file:///Users/dev/.pub-cache/hosted/pub.dev/my_design_system-2.1.0/lib/src/ds_button.dart',
+        ),
+        'my_design_system',
+      );
+      expect(
+        SemanticsSourceResolver.shortenFilePath(
+          'file:///Users/dev/monorepo/packages/my_design_system/lib/src/ds_button.dart',
+          includePackagePrefix: true,
+        ),
+        'my_design_system/lib/src/ds_button.dart',
+      );
+      expect(
+        SemanticsSourceResolver.shortenFilePath(
+          'file:///Users/dev/app/lib/pages/checkout.dart',
+          includePackagePrefix: false,
+        ),
+        'lib/pages/checkout.dart',
+      );
+    });
+  });
+
   testWidgets(
     'captureSemanticsTree serializes globalRect and supports live highlight overlay',
     (WidgetTester tester) async {

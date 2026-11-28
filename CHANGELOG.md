@@ -1,3 +1,7 @@
+## Unreleased
+
+- Added multi-package and Design System source resolution: displays both the host app call site and the external package implementation (with package name prefix and copyable file paths) in the Widget & Source Location inspector.
+
 ## 1.0.1
 
 - Updated `README.md` documentation.

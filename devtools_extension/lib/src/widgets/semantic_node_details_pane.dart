@@ -186,35 +186,26 @@ class SemanticNodeDetailsPane extends StatelessWidget {
   }
 }
 
-class _SourceLocationCard extends StatefulWidget {
+class _SourceLocationCard extends StatelessWidget {
   const _SourceLocationCard({required this.sourceInfo});
 
   final SemanticSourceInfo sourceInfo;
 
   @override
-  State<_SourceLocationCard> createState() => _SourceLocationCardState();
-}
-
-class _SourceLocationCardState extends State<_SourceLocationCard> {
-  bool _copied = false;
-
-  Future<void> _copyLocation() async {
-    final String? loc = widget.sourceInfo.detailedLocation;
-    if (loc == null) return;
-    await Clipboard.setData(ClipboardData(text: loc));
-    if (!mounted) return;
-    setState(() => _copied = true);
-    await Future<void>.delayed(const Duration(seconds: 2));
-    if (!mounted) return;
-    setState(() => _copied = false);
-  }
-
-  @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final SemanticSourceInfo info = widget.sourceInfo;
-    final String? locationText = info.detailedLocation;
+    final SemanticSourceInfo info = sourceInfo;
+    final SemanticSourceInfo? pkgSource = info.packageSource;
+
+    final String originBadgeLabel;
+    if (info.isLocalProject) {
+      originBadgeLabel = 'Project widget';
+    } else if (info.packageName != null && info.packageName!.isNotEmpty) {
+      originBadgeLabel = 'Package: ${info.packageName}';
+    } else {
+      originBadgeLabel = 'Framework widget';
+    }
 
     return Container(
       width: double.infinity,
@@ -248,7 +239,7 @@ class _SourceLocationCardState extends State<_SourceLocationCard> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  info.isLocalProject ? 'Project widget' : 'Framework widget',
+                  originBadgeLabel,
                   style: textTheme.labelSmall?.copyWith(
                     fontSize: 10,
                     color: info.isLocalProject
@@ -261,72 +252,121 @@ class _SourceLocationCardState extends State<_SourceLocationCard> {
           ),
           const SizedBox(height: 8),
           _PropertyRow(
-            label: 'Widget',
+            label: pkgSource != null ? 'App call site' : 'Widget',
             value: info.widgetType,
             monospace: true,
           ),
+          if (info.detailedLocation != null)
+            _CopyableSourceRow(
+              label: pkgSource != null ? 'App source' : 'Source',
+              locationText: info.detailedLocation!,
+            ),
+          if (pkgSource != null) ...[
+            const Divider(height: 14),
+            _PropertyRow(
+              label: pkgSource.packageName != null
+                  ? 'Package (${pkgSource.packageName})'
+                  : 'Package widget',
+              value: pkgSource.widgetType,
+              monospace: true,
+            ),
+            if (pkgSource.detailedLocation != null)
+              _CopyableSourceRow(
+                label: 'Package source',
+                locationText: pkgSource.detailedLocation!,
+              ),
+          ],
           _PropertyRow(
             label: 'RenderObject',
             value: info.renderObjectType,
             monospace: true,
           ),
-          if (locationText != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
+        ],
+      ),
+    );
+  }
+}
+
+class _CopyableSourceRow extends StatefulWidget {
+  const _CopyableSourceRow({
+    required this.label,
+    required this.locationText,
+  });
+
+  final String label;
+  final String locationText;
+
+  @override
+  State<_CopyableSourceRow> createState() => _CopyableSourceRowState();
+}
+
+class _CopyableSourceRowState extends State<_CopyableSourceRow> {
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.locationText));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+    setState(() => _copied = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 130,
+            child: Text(
+              widget.label,
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              widget.locationText,
+              style: textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          InkWell(
+            onTap: _copy,
+            borderRadius: BorderRadius.circular(4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(
-                    width: 130,
-                    child: Text(
-                      'Source',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                  Icon(
+                    _copied ? Icons.check : Icons.copy,
+                    size: 13,
+                    color: colorScheme.primary,
                   ),
-                  Expanded(
-                    child: SelectableText(
-                      locationText,
-                      style: textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: _copyLocation,
-                    borderRadius: BorderRadius.circular(4),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _copied ? Icons.check : Icons.copy,
-                            size: 13,
-                            color: colorScheme.primary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _copied ? 'Copied' : 'Copy',
-                            style: textTheme.labelSmall?.copyWith(
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                        ],
-                      ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _copied ? 'Copied' : 'Copy',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colorScheme.primary,
                     ),
                   ),
                 ],
               ),
             ),
+          ),
         ],
       ),
     );

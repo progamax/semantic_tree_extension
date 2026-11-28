@@ -46,13 +46,23 @@ void main() {
             actions: ['tap'],
             globalRect: SemanticRect(left: 20, top: 100, right: 160, bottom: 148),
             sourceInfo: SemanticSourceInfo(
-              widgetType: 'ElevatedButton',
+              widgetType: 'DsPrimaryButton',
               renderObjectType: 'RenderSemanticsAnnotations',
               file: 'file:///app/lib/main.dart',
               shortFile: 'lib/main.dart',
               line: 84,
               column: 19,
               isLocalProject: true,
+              packageSource: SemanticSourceInfo(
+                widgetType: 'Semantics',
+                renderObjectType: 'RenderSemanticsAnnotations',
+                file: 'file:///packages/my_design_system/lib/src/ds_button.dart',
+                shortFile: 'my_design_system/lib/src/ds_button.dart',
+                packageName: 'my_design_system',
+                line: 42,
+                column: 12,
+                isLocalProject: false,
+              ),
             ),
           ),
           SemanticNodeModel(
@@ -97,6 +107,10 @@ void main() {
       expect(find.text('Node Details (#4)'), findsOneWidget);
       expect(find.text('Widget & Source Location'), findsOneWidget);
       expect(find.text('lib/main.dart:84:19'), findsOneWidget);
+      expect(
+        find.text('my_design_system/lib/src/ds_button.dart:42:12'),
+        findsOneWidget,
+      );
       expect(fakeService.lastHighlightedNodeId, 4);
       expect(fakeService.lastHighlightedTraversalIndex, 2);
 
