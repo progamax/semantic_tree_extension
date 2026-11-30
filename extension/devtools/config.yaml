@@ -1,5 +1,5 @@
 name: semantic_tree_extension
 issueTracker: https://github.com/progamax/semantic_tree_extension/issues
-version: 1.1.0
-materialIconCodePoint: '0xe032'
+version: 1.1.1
+materialIconCodePoint: '0xe03d'
 requiresConnection: true
